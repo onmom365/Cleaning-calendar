@@ -196,8 +196,10 @@ body {
 .row-title { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .row-meta { font-size: 12px; color: var(--quiet); line-height: 1.35; }
 .row-right { display: flex; align-items: center; gap: 10px; flex: none; }
+.row-fee-box { display: grid; justify-items: end; gap: 2px; white-space: nowrap; }
 .row-fee { font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; }
-.row.is-paid .row-fee { color: var(--faint); text-decoration: line-through; font-weight: 500; }
+.row-fee-sub { font-size: 11px; color: var(--quiet); white-space: nowrap; }
+.row.is-paid .row-fee, .row.is-paid .row-fee-sub { color: var(--faint); text-decoration: line-through; font-weight: 500; }
 .row.is-paid .row-title { color: var(--quiet); }
 .tag { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: rgb(217 45 32 / .12); color: var(--red); }
 .tag.amber { background: rgb(181 71 8 / .12); color: var(--amber); }
@@ -232,7 +234,7 @@ body {
   <div class="card">
     <div class="top-stats">
       <div class="stat-main">
-        <span class="stat-label">미지급 청소비 합계</span>
+        <span class="stat-label">미지급 실지급액 합계 (3.3% 공제 후)</span>
         <div class="stat-row">
           <span class="stat-num" id="unpaidSum">0원</span>
           <span class="stat-unit" id="unpaidCount">0건</span>
@@ -285,10 +287,10 @@ const COLORS = {
 };
 
 const FEES = {
-  "메종드몽": 60000,
-  "메종드스카이": 60000,
-  "메종드무드": 50000,
-  "청룡20": 55000
+  "메종드몽": { gross: 60000, tax: 1980, net: 58020 },
+  "메종드스카이": { gross: 60000, tax: 1980, net: 58020 },
+  "메종드무드": { gross: 50000, tax: 1650, net: 48350 },
+  "청룡20": { gross: 55000, tax: 1815, net: 53185 }
 };
 
 const TASKS = [
@@ -306,7 +308,7 @@ const TASKS = [
   { id: "mood_2027-01-04", date: "2027-01-04", lodging: "메종드무드", stay: "12/31~1/4", sameDay: false, note: "체크아웃" }
 ];
 
-const TODAY = "2026-12-24";
+const TODAY = "2026-12-25";
 const DAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"];
 
 let viewYear = 2026;
@@ -334,12 +336,14 @@ function render() {
   const filteredByLodging = TASKS.filter(t => activeFilter === "all" || t.lodging === activeFilter);
   const unpaidTasks = filteredByLodging.filter(t => !isPaid(t.id));
   const paidTasks = filteredByLodging.filter(t => isPaid(t.id));
-  const unpaidSum = unpaidTasks.reduce((s, t) => s + (FEES[t.lodging] || 0), 0);
-  const paidSum = paidTasks.reduce((s, t) => s + (FEES[t.lodging] || 0), 0);
+  const unpaidGross = unpaidTasks.reduce((s, t) => s + (FEES[t.lodging]?.gross || 0), 0);
+  const unpaidTax = unpaidTasks.reduce((s, t) => s + (FEES[t.lodging]?.tax || 0), 0);
+  const unpaidNet = unpaidTasks.reduce((s, t) => s + (FEES[t.lodging]?.net || 0), 0);
+  const paidNet = paidTasks.reduce((s, t) => s + (FEES[t.lodging]?.net || 0), 0);
 
-  document.getElementById("unpaidSum").textContent = fmtWon(unpaidSum);
+  document.getElementById("unpaidSum").textContent = fmtWon(unpaidNet);
   document.getElementById("unpaidCount").textContent = `${unpaidTasks.length}건`;
-  document.getElementById("totalSummary").textContent = `전체 ${filteredByLodging.length}건 · 지급 완료 ${fmtWon(paidSum)}`;
+  document.getElementById("totalSummary").textContent = `세전 ${fmtWon(unpaidGross)} · 3.3% ${fmtWon(unpaidTax)} · 지급 완료 ${fmtWon(paidNet)}`;
 
   document.getElementById("calTitle").textContent = `${viewYear}년 ${viewMonth + 1}월`;
   const firstDay = new Date(viewYear, viewMonth, 1).getDay();
@@ -433,21 +437,32 @@ function render() {
 
     const right = document.createElement("div");
     right.className = "row-right";
+    const f = FEES[t.lodging] || { gross: 0, tax: 0, net: 0 };
+    const feeBox = document.createElement("div");
+    feeBox.className = "row-fee-box";
+
     const feeEl = document.createElement("span");
     feeEl.className = "row-fee";
-    feeEl.textContent = fmtWon(FEES[t.lodging] || 0);
+    feeEl.textContent = fmtWon(f.net);
+
+    const feeSub = document.createElement("span");
+    feeSub.className = "row-fee-sub";
+    feeSub.textContent = `세전 ${f.gross.toLocaleString("ko-KR")} · -${f.tax.toLocaleString("ko-KR")}`;
+
+    feeBox.appendChild(feeEl);
+    feeBox.appendChild(feeSub);
 
     const chk = document.createElement("input");
     chk.type = "checkbox";
     chk.className = "check";
     chk.checked = paid;
-    chk.setAttribute("aria-label", `${t.lodging} ${t.date} 청소비 ${fmtWon(FEES[t.lodging] || 0)} 지급 완료`);
+    chk.setAttribute("aria-label", `${t.lodging} ${t.date} 실지급액 ${fmtWon(f.net)} 지급 완료`);
     chk.addEventListener("change", () => {
       setPaid(t.id, chk.checked);
       render();
     });
 
-    right.appendChild(feeEl);
+    right.appendChild(feeBox);
     right.appendChild(chk);
     row.appendChild(left);
     row.appendChild(right);
