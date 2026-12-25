@@ -203,6 +203,8 @@ body {
 .row.is-paid .row-title { color: var(--quiet); }
 .tag { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: rgb(217 45 32 / .12); color: var(--red); }
 .tag.amber { background: rgb(181 71 8 / .12); color: var(--amber); }
+.chk-pair { display: flex; align-items: center; gap: 8px; }
+.chk-col { display: grid; justify-items: center; gap: 2px; font-size: 10px; font-weight: 600; color: var(--quiet); cursor: pointer; }
 .check {
   appearance: none;
   width: 24px;
@@ -215,6 +217,8 @@ body {
   cursor: pointer;
 }
 .check:checked { background: var(--key); border-color: var(--key); }
+.check.mgr:checked { background: #067647; border-color: #067647; }
+.check.mgr:checked::after { border-color: #FFFFFF; }
 .check:checked::after {
   content: "";
   position: absolute;
@@ -323,6 +327,11 @@ function setPaid(id, val) {
   if (val) localStorage.setItem("paid_" + id, "1");
   else localStorage.removeItem("paid_" + id);
 }
+function isMgr(id) { return localStorage.getItem("mgr_" + id) === "1"; }
+function setMgr(id, val) {
+  if (val) localStorage.setItem("mgr_" + id, "1");
+  else localStorage.removeItem("mgr_" + id);
+}
 function fmtDate(dStr) {
   const [y, m, d] = dStr.split("-").map(Number);
   const dt = new Date(y, m - 1, d);
@@ -336,6 +345,7 @@ function render() {
   const filteredByLodging = TASKS.filter(t => activeFilter === "all" || t.lodging === activeFilter);
   const unpaidTasks = filteredByLodging.filter(t => !isPaid(t.id));
   const paidTasks = filteredByLodging.filter(t => isPaid(t.id));
+  const mgrTasks = filteredByLodging.filter(t => isMgr(t.id));
   const unpaidGross = unpaidTasks.reduce((s, t) => s + (FEES[t.lodging]?.gross || 0), 0);
   const unpaidTax = unpaidTasks.reduce((s, t) => s + (FEES[t.lodging]?.tax || 0), 0);
   const unpaidNet = unpaidTasks.reduce((s, t) => s + (FEES[t.lodging]?.net || 0), 0);
@@ -343,7 +353,7 @@ function render() {
 
   document.getElementById("unpaidSum").textContent = fmtWon(unpaidNet);
   document.getElementById("unpaidCount").textContent = `${unpaidTasks.length}건`;
-  document.getElementById("totalSummary").textContent = `세전 ${fmtWon(unpaidGross)} · 3.3% ${fmtWon(unpaidTax)} · 지급 완료 ${fmtWon(paidNet)}`;
+  document.getElementById("totalSummary").textContent = `세전 ${fmtWon(unpaidGross)} · 3.3% ${fmtWon(unpaidTax)} · 나 완료 ${fmtWon(paidNet)} · 실장 ${mgrTasks.length}건`;
 
   document.getElementById("calTitle").textContent = `${viewYear}년 ${viewMonth + 1}월`;
   const firstDay = new Date(viewYear, viewMonth, 1).getDay();
@@ -452,18 +462,46 @@ function render() {
     feeBox.appendChild(feeEl);
     feeBox.appendChild(feeSub);
 
+    const chkPair = document.createElement("div");
+    chkPair.className = "chk-pair";
+
+    const myLabel = document.createElement("label");
+    myLabel.className = "chk-col";
     const chk = document.createElement("input");
     chk.type = "checkbox";
     chk.className = "check";
     chk.checked = paid;
-    chk.setAttribute("aria-label", `${t.lodging} ${t.date} 실지급액 ${fmtWon(f.net)} 지급 완료`);
+    chk.setAttribute("aria-label", `${t.lodging} ${t.date} 내 체크(지급 완료)`);
     chk.addEventListener("change", () => {
       setPaid(t.id, chk.checked);
       render();
     });
+    const mySpan = document.createElement("span");
+    mySpan.textContent = "나";
+    myLabel.appendChild(chk);
+    myLabel.appendChild(mySpan);
+
+    const mgrLabel = document.createElement("label");
+    mgrLabel.className = "chk-col";
+    const chkMgr = document.createElement("input");
+    chkMgr.type = "checkbox";
+    chkMgr.className = "check mgr";
+    chkMgr.checked = isMgr(t.id);
+    chkMgr.setAttribute("aria-label", `${t.lodging} ${t.date} 실장님 체크(확인 완료)`);
+    chkMgr.addEventListener("change", () => {
+      setMgr(t.id, chkMgr.checked);
+      render();
+    });
+    const mgrSpan = document.createElement("span");
+    mgrSpan.textContent = "실장";
+    mgrLabel.appendChild(chkMgr);
+    mgrLabel.appendChild(mgrSpan);
+
+    chkPair.appendChild(myLabel);
+    chkPair.appendChild(mgrLabel);
 
     right.appendChild(feeBox);
-    right.appendChild(chk);
+    right.appendChild(chkPair);
     row.appendChild(left);
     row.appendChild(right);
     rowsEl.appendChild(row);
